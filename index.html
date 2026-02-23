@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BG Eraser — Multi-Color Background Remover</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:#0c0c0e; --surface:#141417; --surface2:#1c1c22; --surface3:#222230;
+  --border:#2a2a35; --accent:#5b5bff; --accent2:#ff5b8d;
+  --text:#f0f0f5; --text-muted:#7070a0; --text-dim:#404060;
+  --success:#3dffa0; --warn:#ffb340;
+  --card-shadow: 0 0 0 1px var(--border), 0 24px 64px rgba(0,0,0,0.55);
+}
+html,body { min-height:100%; background:var(--bg); color:var(--text); font-family:'Syne',sans-serif; overflow-x:hidden; }
+body::before {
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 20% -10%, rgba(91,91,255,0.13) 0%,transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 110%, rgba(255,91,141,0.09) 0%,transparent 60%);
+}
+.wrapper { position:relative; z-index:1; min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:40px 20px 80px; }
+
+/* Header */
+header { text-align:center; margin-bottom:44px; }
+.logo-mark { display:inline-flex; align-items:center; gap:10px; margin-bottom:16px; }
+.logo-icon { width:40px; height:40px; background:linear-gradient(135deg,var(--accent),var(--accent2)); border-radius:10px; display:grid; place-items:center; font-size:20px; }
+.logo-text { font-size:13px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; color:var(--text-muted); font-family:'DM Mono',monospace; }
+h1 { font-family:'Instrument Serif',serif; font-size:clamp(30px,5vw,50px); font-weight:400; letter-spacing:-.02em; line-height:1.1; }
+h1 em { font-style:italic; background:linear-gradient(90deg,var(--accent),var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+.subtitle { margin-top:12px; font-size:13px; color:var(--text-muted); font-family:'DM Mono',monospace; letter-spacing:.04em; }
+
+/* Card */
+.card { width:100%; max-width:980px; background:var(--surface); border-radius:20px; box-shadow:var(--card-shadow); overflow:hidden; }
+
+/* Upload */
+.upload-section { padding:28px 32px; border-bottom:1px solid var(--border); }
+.drop-zone {
+  border:2px dashed var(--border); border-radius:14px; padding:46px 24px;
+  text-align:center; cursor:pointer; transition:all .25s;
+  background:repeating-linear-gradient(45deg,transparent,transparent 8px,rgba(255,255,255,.006) 8px,rgba(255,255,255,.006) 16px);
+}
+.drop-zone:hover,.drop-zone.dragging { border-color:var(--accent); background-color:rgba(91,91,255,.04); }
+.drop-zone.dragging { transform:scale(1.01); }
+.drop-icon { font-size:40px; margin-bottom:12px; display:block; opacity:.5; }
+.drop-title { font-size:16px; font-weight:600; margin-bottom:6px; }
+.drop-sub { font-size:13px; color:var(--text-muted); font-family:'DM Mono',monospace; }
+.drop-sub span { color:var(--accent); text-decoration:underline; cursor:pointer; }
+#file-input { display:none; }
+.file-pill { display:none; align-items:center; gap:10px; margin-top:12px; padding:7px 14px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; font-family:'DM Mono',monospace; font-size:12px; color:var(--text-muted); }
+.file-pill.visible { display:flex; }
+.file-pill-name { color:var(--text); font-weight:500; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.file-pill-fmt { padding:2px 8px; border-radius:20px; font-size:10px; letter-spacing:.08em; text-transform:uppercase; font-weight:700; }
+.fmt-png { background:rgba(91,91,255,.15); color:#8888ff; border:1px solid rgba(91,91,255,.3); }
+.fmt-jpg { background:rgba(255,91,141,.15); color:#ff88aa; border:1px solid rgba(255,91,141,.3); }
+
+/* ── COLOR TARGETS SECTION ── */
+.targets-section { padding:22px 32px; border-bottom:1px solid var(--border); }
+.section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+.section-title { font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--text-muted); font-family:'DM Mono',monospace; }
+
+.targets-list { display:flex; flex-direction:column; gap:10px; }
+
+.target-row {
+  display:flex; align-items:center; gap:12px;
+  padding:12px 14px;
+  background:var(--surface2); border:1px solid var(--border); border-radius:12px;
+  transition:border-color .2s;
+}
+.target-row.primary { border-color:rgba(91,91,255,.35); }
+.target-row:hover { border-color:rgba(91,91,255,.25); }
+
+.target-swatch-wrap { position:relative; flex-shrink:0; }
+.target-swatch {
+  width:34px; height:34px; border-radius:8px;
+  border:2px solid rgba(255,255,255,.15);
+  cursor:crosshair;
+  display:flex; align-items:center; justify-content:center;
+  font-size:16px;
+  transition:border-color .2s, transform .15s;
+  flex-shrink:0;
+}
+.target-swatch:hover { border-color:var(--accent); transform:scale(1.08); }
+.target-swatch.picking { border-color:var(--accent2); box-shadow:0 0 0 3px rgba(255,91,141,.25); animation:pulse .8s infinite; }
+@keyframes pulse { 0%,100%{box-shadow:0 0 0 3px rgba(255,91,141,.25)} 50%{box-shadow:0 0 0 6px rgba(255,91,141,.1)} }
+
+.target-info { flex:1; min-width:0; }
+.target-label { font-size:12px; font-weight:600; color:var(--text); margin-bottom:3px; display:flex; align-items:center; gap:8px; }
+.target-badge { font-size:9px; padding:1px 6px; border-radius:10px; font-family:'DM Mono',monospace; letter-spacing:.06em; text-transform:uppercase; }
+.badge-primary { background:rgba(91,91,255,.2); color:#9090ff; border:1px solid rgba(91,91,255,.3); }
+.badge-secondary { background:rgba(255,179,64,.15); color:var(--warn); border:1px solid rgba(255,179,64,.3); }
+.target-color-val { font-size:11px; color:var(--text-muted); font-family:'DM Mono',monospace; }
+
+.target-tol { display:flex; align-items:center; gap:10px; flex-shrink:0; width:160px; }
+.tol-label { font-size:10px; color:var(--text-dim); font-family:'DM Mono',monospace; white-space:nowrap; }
+.tol-val-badge { font-size:10px; font-family:'DM Mono',monospace; color:var(--text-muted); min-width:24px; text-align:right; }
+input.tol-range { flex:1; -webkit-appearance:none; height:3px; border-radius:2px; background:var(--border); outline:none; cursor:pointer; }
+input.tol-range::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; border-radius:50%; background:var(--accent); cursor:pointer; box-shadow:0 0 0 3px rgba(91,91,255,.2); }
+
+.btn-remove-target { background:transparent; border:1px solid var(--border); color:var(--text-dim); border-radius:7px; padding:5px 9px; font-size:13px; cursor:pointer; transition:all .2s; flex-shrink:0; }
+.btn-remove-target:hover { border-color:#ff6b6b; color:#ff6b6b; }
+
+.add-target-row { display:flex; align-items:center; gap:10px; margin-top:4px; }
+.btn-add-target {
+  display:inline-flex; align-items:center; gap:6px;
+  padding:8px 16px; border-radius:9px;
+  font-family:'DM Mono',monospace; font-size:12px; font-weight:500;
+  cursor:pointer; border:1px dashed var(--border); background:transparent;
+  color:var(--text-muted); transition:all .2s; letter-spacing:.04em;
+}
+.btn-add-target:hover { border-color:var(--accent); color:var(--accent); }
+
+.pick-instruction {
+  font-size:12px; font-family:'DM Mono',monospace; color:var(--accent2);
+  display:none; align-items:center; gap:6px;
+  padding:6px 12px; background:rgba(255,91,141,.08); border:1px solid rgba(255,91,141,.25); border-radius:8px;
+}
+.pick-instruction.visible { display:flex; }
+
+/* Controls */
+.controls-section { padding:20px 32px; border-bottom:1px solid var(--border); display:flex; flex-wrap:wrap; gap:20px; align-items:flex-end; }
+.control-group { flex:1; min-width:150px; }
+.control-label { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--text-muted); font-family:'DM Mono',monospace; margin-bottom:9px; display:flex; justify-content:space-between; align-items:center; }
+.value-badge { background:var(--surface2); border:1px solid var(--border); border-radius:6px; padding:2px 8px; font-size:12px; color:var(--text); letter-spacing:0; }
+input[type="range"] { width:100%; -webkit-appearance:none; height:4px; border-radius:2px; background:var(--border); outline:none; cursor:pointer; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance:none; width:17px; height:17px; border-radius:50%; background:var(--accent); cursor:pointer; transition:transform .1s; box-shadow:0 0 0 4px rgba(91,91,255,.2); }
+input[type="range"]::-webkit-slider-thumb:hover { transform:scale(1.2); }
+
+/* Actions */
+.actions { padding:18px 32px; border-bottom:1px solid var(--border); display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+.btn { display:inline-flex; align-items:center; gap:8px; padding:11px 20px; border-radius:10px; font-family:'Syne',sans-serif; font-size:14px; font-weight:600; cursor:pointer; border:none; transition:all .2s; white-space:nowrap; }
+.btn:disabled { opacity:.28; cursor:not-allowed; pointer-events:none; }
+.btn-primary { background:linear-gradient(135deg,var(--accent),#7b5bff); color:white; box-shadow:0 4px 18px rgba(91,91,255,.3); }
+.btn-primary:hover { transform:translateY(-1px); box-shadow:0 6px 26px rgba(91,91,255,.5); }
+.btn-secondary { background:var(--surface2); color:var(--text); border:1px solid var(--border); }
+.btn-secondary:hover { border-color:var(--accent); color:var(--accent); }
+.btn-success { background:linear-gradient(135deg,#1a6a4a,#2ddf8a); color:#001408; font-weight:700; }
+.btn-success:hover { transform:translateY(-1px); box-shadow:0 6px 22px rgba(45,223,138,.3); }
+.actions-right { margin-left:auto; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.toggle-btn { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:7px; font-size:11px; font-family:'DM Mono',monospace; cursor:pointer; border:1px solid var(--border); background:transparent; color:var(--text-muted); transition:all .2s; }
+.toggle-btn.active { border-color:var(--accent); color:var(--accent); background:rgba(91,91,255,.08); }
+
+/* Preview */
+.preview-section { padding:24px 32px; }
+.preview-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.preview-panel { background:var(--surface2); border:1px solid var(--border); border-radius:14px; overflow:hidden; }
+.preview-header { padding:10px 16px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+.preview-title { font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--text-muted); font-family:'DM Mono',monospace; }
+.preview-badge { font-size:10px; padding:2px 8px; border-radius:20px; font-family:'DM Mono',monospace; }
+.badge-original { background:rgba(112,112,160,.15); color:var(--text-muted); border:1px solid rgba(112,112,160,.3); }
+.badge-processed { background:rgba(91,91,255,.15); color:#9090ff; border:1px solid rgba(91,91,255,.3); }
+.preview-img-wrap { position:relative; min-height:200px; display:flex; align-items:center; justify-content:center; padding:14px; }
+.preview-img-wrap.checkerboard {
+  background-image:linear-gradient(45deg,#1a1a2e 25%,transparent 25%),linear-gradient(-45deg,#1a1a2e 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1a1a2e 75%),linear-gradient(-45deg,transparent 75%,#1a1a2e 75%);
+  background-size:18px 18px; background-position:0 0,0 9px,9px -9px,-9px 0; background-color:#0d0d1c;
+}
+.preview-img-wrap canvas { max-width:100%; max-height:320px; border-radius:6px; object-fit:contain; }
+.empty-state { text-align:center; padding:40px 20px; color:var(--text-dim); }
+.empty-state .ei { font-size:32px; margin-bottom:8px; }
+.empty-state p { font-size:13px; font-family:'DM Mono',monospace; }
+.loading-overlay { display:none; position:absolute; inset:0; background:rgba(12,12,14,.88); backdrop-filter:blur(4px); border-radius:14px; flex-direction:column; align-items:center; justify-content:center; gap:10px; z-index:10; }
+.loading-overlay.visible { display:flex; }
+.spinner { width:32px; height:32px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .7s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.loading-text { font-size:12px; font-family:'DM Mono',monospace; color:var(--text-muted); }
+.loading-step { font-size:11px; font-family:'DM Mono',monospace; color:var(--text-dim); max-width:180px; text-align:center; }
+.click-hint-overlay { position:absolute; top:8px; left:8px; background:rgba(0,0,0,.78); color:#fff; font-size:11px; padding:5px 11px; border-radius:20px; font-family:'DM Mono',monospace; pointer-events:none; opacity:0; transition:opacity .3s; z-index:5; }
+.click-hint-overlay.visible { opacity:1; }
+.status-bar { margin-top:12px; padding:10px 16px; border-radius:8px; font-size:12px; font-family:'DM Mono',monospace; display:none; }
+.status-bar.success { display:block; background:rgba(61,255,160,.08); border:1px solid rgba(61,255,160,.2); color:var(--success); }
+.status-bar.error   { display:block; background:rgba(255,91,91,.08);  border:1px solid rgba(255,91,91,.25);  color:#ff7070; }
+.progress-wrap { display:none; margin-top:8px; height:3px; background:var(--border); border-radius:2px; overflow:hidden; }
+.progress-wrap.visible { display:block; }
+.progress-fill { height:100%; width:0%; background:linear-gradient(90deg,var(--accent),var(--accent2)); border-radius:2px; transition:width .2s ease; }
+
+@media(max-width:640px) {
+  .preview-grid { grid-template-columns:1fr; }
+  .controls-section,.upload-section,.actions,.preview-section,.targets-section { padding:16px; }
+  .actions-right { margin-left:0; width:100%; }
+  .target-tol { width:120px; }
+}
+</style>
+</head>
+<body>
+<div class="wrapper">
+  <header>
+    <div class="logo-mark">
+      <div class="logo-icon">✦</div>
+      <span class="logo-text">BG Eraser</span>
+    </div>
+    <h1>Multi-Color <em>Background</em> Remover</h1>
+    <p class="subtitle">// remove black + white + any color · interior holes · soft matting</p>
+  </header>
+
+  <div class="card">
+
+    <!-- Upload -->
+    <div class="upload-section">
+      <div class="drop-zone" id="drop-zone">
+        <span class="drop-icon">⬆</span>
+        <div class="drop-title">Drop your image here</div>
+        <p class="drop-sub">PNG, JPG or JPEG up to 5MB &nbsp;·&nbsp; or <span id="browse-link">browse files</span></p>
+      </div>
+      <input type="file" id="file-input" accept=".png,.jpg,.jpeg,image/png,image/jpeg">
+      <div class="file-pill" id="file-pill">
+        <span style="font-size:15px">📄</span>
+        <span class="file-pill-name" id="file-pill-name"></span>
+        <span class="file-pill-fmt" id="file-pill-fmt"></span>
+      </div>
+    </div>
+
+    <!-- Color Targets -->
+    <div class="targets-section">
+      <div class="section-header">
+        <span class="section-title">Colors to Remove</span>
+        <div class="pick-instruction" id="pick-instruction">
+          🎯 Click anywhere on the image to pick a color
+        </div>
+      </div>
+
+      <div class="targets-list" id="targets-list">
+        <!-- Populated by JS -->
+      </div>
+
+      <div class="add-target-row" style="margin-top:12px;">
+        <button class="btn-add-target" id="btn-add-auto">＋ Add Color (Auto)</button>
+        <button class="btn-add-target" id="btn-add-click">🎯 Add Color (Click Image)</button>
+      </div>
+    </div>
+
+    <!-- Advanced controls -->
+    <div class="controls-section">
+      <div class="control-group">
+        <div class="control-label">Edge Guard <span class="value-badge" id="edge-val">25</span></div>
+        <input type="range" id="edge-protect" min="0" max="80" value="25">
+      </div>
+      <div class="control-group">
+        <div class="control-label">Cleanup <span class="value-badge" id="cleanup-val">2</span></div>
+        <input type="range" id="cleanup" min="0" max="5" value="2">
+      </div>
+      <div class="control-group">
+        <div class="control-label">Edge Feather <span class="value-badge" id="feather-val">1</span></div>
+        <input type="range" id="feather" min="0" max="8" value="1">
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="actions">
+      <button class="btn btn-primary" id="process-btn" disabled><span>✦</span> Remove Background</button>
+      <button class="btn btn-success" id="download-btn" disabled>↓ Download</button>
+      <button class="btn btn-secondary" id="reset-btn">↺ Reset</button>
+      <div class="actions-right">
+        <button class="toggle-btn active" id="checker-toggle">◫ Checkerboard</button>
+      </div>
+    </div>
+
+    <!-- Previews -->
+    <div class="preview-section">
+      <div class="preview-grid">
+        <div class="preview-panel">
+          <div class="preview-header">
+            <span class="preview-title">Original</span>
+            <span class="preview-badge badge-original">SOURCE</span>
+          </div>
+          <div class="preview-img-wrap" id="orig-wrap">
+            <div class="loading-overlay" id="orig-loading"><div class="spinner"></div><span class="loading-text">Loading…</span></div>
+            <div class="click-hint-overlay" id="click-hint">🎯 Click to pick color</div>
+            <div class="empty-state" id="orig-empty"><div class="ei">🖼</div><p>Upload an image to begin</p></div>
+            <canvas id="orig-canvas" style="display:none;"></canvas>
+          </div>
+        </div>
+        <div class="preview-panel">
+          <div class="preview-header">
+            <span class="preview-title">Result</span>
+            <span class="preview-badge badge-processed">PROCESSED</span>
+          </div>
+          <div class="preview-img-wrap checkerboard" id="result-wrap">
+            <div class="loading-overlay" id="result-loading">
+              <div class="spinner"></div>
+              <span class="loading-text" id="loading-text">Processing…</span>
+              <span class="loading-step" id="loading-step"></span>
+            </div>
+            <div class="empty-state" id="result-empty"><div class="ei">✦</div><p>Result will appear here</p></div>
+            <canvas id="result-canvas" style="display:none;"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="status-bar" id="status-bar"></div>
+      <div class="progress-wrap" id="progress-wrap"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+
+  </div>
+</div>
+<canvas id="work-canvas" style="display:none;"></canvas>
+
+<script>
+(() => {
+'use strict';
+
+// ─── State ─────────────────────────────────────────────────────────────────
+let originalImage = null;
+let uploadedMime  = 'image/png';
+let uploadedName  = 'image.png';
+
+// colorTargets: array of { id, color:{r,g,b}|null, tolerance:number, source:'auto'|'click'|'pending-click' }
+let colorTargets  = [];
+let nextId        = 0;
+let pickingTargetId = null; // id of target waiting for a click
+
+const $ = id => document.getElementById(id);
+
+// ─── Elements ──────────────────────────────────────────────────────────────
+const dropZone      = $('drop-zone'),     fileInput     = $('file-input'),
+      browseLink    = $('browse-link'),   processBtn    = $('process-btn'),
+      downloadBtn   = $('download-btn'),  resetBtn      = $('reset-btn'),
+      edgeProtEl    = $('edge-protect'),  cleanupEl     = $('cleanup'),
+      featherEl     = $('feather'),       edgeVal       = $('edge-val'),
+      cleanupVal    = $('cleanup-val'),   featherVal    = $('feather-val'),
+      origCanvas    = $('orig-canvas'),   resultCanvas  = $('result-canvas'),
+      workCanvas    = $('work-canvas'),   origEmpty     = $('orig-empty'),
+      resultEmpty   = $('result-empty'),  origLoading   = $('orig-loading'),
+      resultLoading = $('result-loading'),statusBar     = $('status-bar'),
+      progressWrap  = $('progress-wrap'), progressFill  = $('progress-fill'),
+      checkerToggle = $('checker-toggle'),resultWrap    = $('result-wrap'),
+      clickHint     = $('click-hint'),    targetsList   = $('targets-list'),
+      btnAddAuto    = $('btn-add-auto'),  btnAddClick   = $('btn-add-click'),
+      pickInstruction= $('pick-instruction'),
+      loadingText   = $('loading-text'),  loadingStep   = $('loading-step'),
+      filePill      = $('file-pill'),     filePillName  = $('file-pill-name'),
+      filePillFmt   = $('file-pill-fmt');
+
+// ─── Init default primary target ──────────────────────────────────────────
+function initTargets() {
+  colorTargets = [];
+  addTarget({ source: 'auto', color: null, tolerance: 30, isPrimary: true });
+}
+initTargets();
+renderTargets();
+
+// ─── Target management ────────────────────────────────────────────────────
+function addTarget({ source='auto', color=null, tolerance=30, isPrimary=false }) {
+  const id = nextId++;
+  colorTargets.push({ id, color, tolerance, source, isPrimary });
+  renderTargets();
+  return id;
+}
+
+function removeTarget(id) {
+  colorTargets = colorTargets.filter(t => t.id !== id);
+  if (pickingTargetId === id) cancelPicking();
+  renderTargets();
+}
+
+function updateTargetTol(id, val) {
+  const t = colorTargets.find(t => t.id === id);
+  if (t) t.tolerance = val;
+}
+
+function renderTargets() {
+  targetsList.innerHTML = '';
+  colorTargets.forEach(t => {
+    const row = document.createElement('div');
+    row.className = 'target-row' + (t.isPrimary ? ' primary' : '');
+    row.dataset.id = t.id;
+
+    const hasColor = t.color !== null;
+    const swatchBg = hasColor ? `rgb(${t.color.r},${t.color.g},${t.color.b})` : 'transparent';
+    const colorStr = hasColor ? `rgb(${t.color.r},${t.color.g},${t.color.b})` : '—';
+    const isPicking = pickingTargetId === t.id;
+    const srcLabel  = t.source === 'auto' ? 'auto' : t.source === 'click' ? 'picked' : '…picking';
+
+    row.innerHTML = `
+      <div class="target-swatch-wrap">
+        <div class="target-swatch${isPicking?' picking':''}" data-swatch="${t.id}"
+             style="background:${swatchBg}; ${!hasColor?'border-style:dashed;':''}"
+             title="${hasColor?'Click image to repick':'Click image to pick color'}">
+          ${!hasColor ? '?' : ''}
+        </div>
+      </div>
+      <div class="target-info">
+        <div class="target-label">
+          ${t.isPrimary ? 'Primary Background' : 'Secondary Color'}
+          <span class="target-badge ${t.isPrimary?'badge-primary':'badge-secondary'}">${srcLabel}</span>
+        </div>
+        <div class="target-color-val">${colorStr}</div>
+      </div>
+      <div class="target-tol">
+        <span class="tol-label">Tol</span>
+        <input class="tol-range" type="range" min="5" max="120" value="${t.tolerance}" data-tol-id="${t.id}">
+        <span class="tol-val-badge" data-tol-badge="${t.id}">${t.tolerance}</span>
+      </div>
+      ${!t.isPrimary ? `<button class="btn-remove-target" data-remove="${t.id}" title="Remove this target">✕</button>` : ''}
+    `;
+    targetsList.appendChild(row);
+  });
+
+  // Wire events
+  targetsList.querySelectorAll('[data-remove]').forEach(btn => {
+    btn.addEventListener('click', () => removeTarget(+btn.dataset.remove));
+  });
+  targetsList.querySelectorAll('.tol-range').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const id = +inp.dataset.tolId;
+      const val = +inp.value;
+      updateTargetTol(id, val);
+      const badge = targetsList.querySelector(`[data-tol-badge="${id}"]`);
+      if (badge) badge.textContent = val;
+    });
+  });
+  targetsList.querySelectorAll('[data-swatch]').forEach(sw => {
+    sw.addEventListener('click', () => startPicking(+sw.dataset.swatch));
+  });
+}
+
+// ─── Picking mode ──────────────────────────────────────────────────────────
+function startPicking(targetId) {
+  pickingTargetId = targetId;
+  const t = colorTargets.find(t => t.id === targetId);
+  if (t) t.source = 'pending-click';
+  origCanvas.style.cursor = 'crosshair';
+  clickHint.classList.add('visible');
+  pickInstruction.classList.add('visible');
+  renderTargets();
+}
+
+function cancelPicking() {
+  if (pickingTargetId !== null) {
+    const t = colorTargets.find(t => t.id === pickingTargetId);
+    if (t && t.source === 'pending-click') t.source = t.color ? 'click' : 'auto';
+  }
+  pickingTargetId = null;
+  origCanvas.style.cursor = 'default';
+  clickHint.classList.remove('visible');
+  pickInstruction.classList.remove('visible');
+  renderTargets();
+}
+
+// ─── Add target buttons ───────────────────────────────────────────────────
+btnAddAuto.addEventListener('click', () => {
+  if (!originalImage) { setStatus('Upload an image first.', 'error'); return; }
+  // Auto-detect secondary color from image edges excluding primary
+  const wCtx = workCanvas.getContext('2d');
+  workCanvas.width = originalImage.width; workCanvas.height = originalImage.height;
+  wCtx.drawImage(originalImage, 0, 0);
+  const d = wCtx.getImageData(0, 0, workCanvas.width, workCanvas.height).data;
+  const primary = colorTargets.find(t=>t.isPrimary)?.color;
+  const secondaryColor = detectSecondaryColor(d, workCanvas.width, workCanvas.height, primary, 30);
+  const id = addTarget({ source:'auto', color: secondaryColor, tolerance:30 });
+});
+
+btnAddClick.addEventListener('click', () => {
+  if (!originalImage) { setStatus('Upload an image first.', 'error'); return; }
+  const id = addTarget({ source:'pending-click', color:null, tolerance:30 });
+  startPicking(id);
+});
+
+// ─── Canvas click to pick color ───────────────────────────────────────────
+origCanvas.addEventListener('click', e => {
+  if (pickingTargetId === null) return;
+  const rect = origCanvas.getBoundingClientRect();
+  const px   = origCanvas.getContext('2d').getImageData(
+    Math.floor((e.clientX - rect.left) * origCanvas.width  / rect.width),
+    Math.floor((e.clientY - rect.top)  * origCanvas.height / rect.height),
+    1, 1).data;
+  const color = { r: px[0], g: px[1], b: px[2] };
+  const t = colorTargets.find(t => t.id === pickingTargetId);
+  if (t) { t.color = color; t.source = 'click'; }
+  cancelPicking();
+});
+
+// ─── Drag & Drop ──────────────────────────────────────────────────────────
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('dragging'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragging'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragging'); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+dropZone.addEventListener('click', () => fileInput.click());
+browseLink.addEventListener('click', e => { e.stopPropagation(); fileInput.click(); });
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); });
+
+// ─── Sliders ──────────────────────────────────────────────────────────────
+edgeProtEl.addEventListener('input', () => edgeVal.textContent = edgeProtEl.value);
+cleanupEl.addEventListener('input',  () => cleanupVal.textContent = cleanupEl.value);
+featherEl.addEventListener('input',  () => featherVal.textContent = featherEl.value);
+
+// ─── Checkerboard ─────────────────────────────────────────────────────────
+checkerToggle.addEventListener('click', () => {
+  resultWrap.classList.toggle('checkerboard');
+  checkerToggle.classList.toggle('active', resultWrap.classList.contains('checkerboard'));
+});
+
+// ─── Reset ────────────────────────────────────────────────────────────────
+resetBtn.addEventListener('click', () => {
+  originalImage = null;
+  origCanvas.style.display = resultCanvas.style.display = 'none';
+  origEmpty.style.display = resultEmpty.style.display = '';
+  processBtn.disabled = downloadBtn.disabled = true;
+  downloadBtn.textContent = '↓ Download';
+  fileInput.value = '';
+  filePill.classList.remove('visible');
+  setStatus('', '');
+  setProgress(0, false);
+  cancelPicking();
+  initTargets();
+  renderTargets();
+});
+
+// ─── Process ──────────────────────────────────────────────────────────────
+processBtn.addEventListener('click', async () => {
+  if (!originalImage) return;
+  resultLoading.classList.add('visible');
+  resultCanvas.style.display = 'none';
+  resultEmpty.style.display = 'none';
+  downloadBtn.disabled = true;
+  setStatus('', '');
+  setProgress(5, true);
+  await sleep(30);
+  try { await processImage(); }
+  catch (err) { setStatus('Error: ' + err.message, 'error'); console.error(err); }
+  resultLoading.classList.remove('visible');
+});
+
+// ─── Download ─────────────────────────────────────────────────────────────
+downloadBtn.addEventListener('click', () => {
+  if (!resultCanvas || resultCanvas.style.display === 'none') return;
+  const isPng = uploadedMime === 'image/png';
+  const mime  = isPng ? 'image/png' : 'image/jpeg';
+  const ext   = isPng ? 'png' : 'jpg';
+  const base  = uploadedName.replace(/\.[^.]+$/, '');
+
+  let src = resultCanvas;
+  if (!isPng) {
+    const flat = document.createElement('canvas');
+    flat.width = resultCanvas.width; flat.height = resultCanvas.height;
+    const fc = flat.getContext('2d');
+    fc.fillStyle = '#ffffff';
+    fc.fillRect(0, 0, flat.width, flat.height);
+    fc.drawImage(resultCanvas, 0, 0);
+    src = flat;
+  }
+
+  src.toBlob(blob => {
+    if (!blob) { setStatus('Download failed.', 'error'); return; }
+    const url  = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = `${base}-bg-removed.${ext}`;
+    document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }, mime, isPng ? undefined : 0.93);
+});
+
+// ─── Load file ────────────────────────────────────────────────────────────
+function loadFile(file) {
+  if (!file.type.match(/image\/(png|jpe?g)/)) { setStatus('Please upload PNG or JPG.','error'); return; }
+  if (file.size > 5*1024*1024) { setStatus('File exceeds 5MB.','error'); return; }
+
+  uploadedMime = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
+  uploadedName = file.name;
+  const isPng  = uploadedMime === 'image/png';
+  filePillName.textContent = file.name;
+  filePillFmt.textContent  = isPng ? 'PNG' : 'JPG';
+  filePillFmt.className    = 'file-pill-fmt ' + (isPng ? 'fmt-png' : 'fmt-jpg');
+  filePill.classList.add('visible');
+  downloadBtn.innerHTML = `↓ Download ${isPng?'PNG':'JPG'}`;
+
+  origLoading.classList.add('visible');
+  origEmpty.style.display = 'none';
+
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      originalImage = img;
+      origCanvas.width  = img.width;
+      origCanvas.height = img.height;
+      origCanvas.getContext('2d').drawImage(img, 0, 0);
+      origCanvas.style.display = 'block';
+      origCanvas.style.cursor  = pickingTargetId !== null ? 'crosshair' : 'default';
+      origLoading.classList.remove('visible');
+      processBtn.disabled = false;
+      downloadBtn.disabled = true;
+      resultCanvas.style.display = 'none';
+      resultEmpty.style.display  = '';
+      setStatus('', '');
+
+      // Auto-detect primary bg color and update primary target
+      workCanvas.width = img.width; workCanvas.height = img.height;
+      workCanvas.getContext('2d').drawImage(img, 0, 0);
+      const iData = workCanvas.getContext('2d').getImageData(0, 0, img.width, img.height).data;
+      const autoBg = detectBgColor(iData, img.width, img.height);
+      const primary = colorTargets.find(t => t.isPrimary);
+      if (primary) { primary.color = autoBg; primary.source = 'auto'; }
+      renderTargets();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  PROCESSING PIPELINE
+// ═══════════════════════════════════════════════════════════════════════════
+async function processImage() {
+  const img = originalImage;
+  const W = img.width, H = img.height;
+
+  workCanvas.width = W; workCanvas.height = H;
+  const wCtx = workCanvas.getContext('2d');
+  wCtx.drawImage(img, 0, 0);
+  const imgData = wCtx.getImageData(0, 0, W, H);
+  const data    = imgData.data;
+
+  const edgeProt   = parseInt(edgeProtEl.value);
+  const cleanupStr = parseInt(cleanupEl.value);
+  const feather    = parseInt(featherEl.value);
+
+  // Resolve all targets — auto-detect colors that aren't picked yet
+  const resolvedTargets = colorTargets.map(t => {
+    let color = t.color;
+    if (!color) {
+      color = t.isPrimary ? detectBgColor(data, W, H) : detectSecondaryColor(data, W, H, null, 30);
+    }
+    return { ...t, color };
+  });
+
+  setStep('Building gradient map…'); setProgress(12);
+  await sleep(10);
+  const gradMap = buildGradientMap(data, W, H);
+
+  // Master mask — 255 = keep, 0 = remove
+  const mask = new Uint8Array(W * H).fill(255);
+
+  // ── PHASE 1: For each target, run border flood fill ──
+  for (let i = 0; i < resolvedTargets.length; i++) {
+    const t = resolvedTargets[i];
+    setStep(`Phase 1 target ${i+1}/${resolvedTargets.length}: border fill…`);
+    setProgress(15 + i * (20 / resolvedTargets.length));
+    await sleep(8);
+    borderFloodFill(data, W, H, t.color, t.tolerance, gradMap, edgeProt, mask);
+  }
+
+  // ── PHASE 2: Interior hole fill for ALL targets ──
+  //    Seeds from pixels adjacent to already-removed pixels that match ANY target color
+  setStep('Phase 2: interior hole fill…'); setProgress(42);
+  await sleep(10);
+  interiorHoleFill(data, W, H, resolvedTargets, gradMap, edgeProt, mask);
+
+  // ── PHASE 3: Multi-pass secondary sweep ──
+  //    After border+interior, some enclosed background in complex regions
+  //    still survives. Do extra targeted sweeps seeded from removed pixels.
+  setStep('Phase 3: secondary color sweeps…'); setProgress(56);
+  await sleep(10);
+  for (let pass = 0; pass < 3; pass++) {
+    for (const t of resolvedTargets) {
+      sweepFromRemoved(data, W, H, t.color, t.tolerance * 0.9, gradMap, edgeProt, mask);
+    }
+  }
+
+  // ── PHASE 4: Soft alpha matting at edges ──
+  setStep('Phase 4: soft edge matting…'); setProgress(68);
+  await sleep(10);
+  for (const t of resolvedTargets) {
+    softAlphaMatte(data, W, H, t.color, t.tolerance, mask);
+  }
+
+  // ── PHASE 5: Morphological cleanup ──
+  if (cleanupStr > 0) {
+    setStep('Morphological cleanup…'); setProgress(78);
+    await sleep(10);
+    morphCleanup(mask, W, H, cleanupStr);
+  }
+
+  // ── PHASE 6: Feather ──
+  if (feather > 0) {
+    setStep('Edge feathering…'); setProgress(88);
+    await sleep(10);
+    blurMask(mask, W, H, feather);
+  }
+
+  setStep('Compositing…'); setProgress(95);
+  await sleep(10);
+
+  for (let i = 0; i < W * H; i++) data[i * 4 + 3] = mask[i];
+  resultCanvas.width = W; resultCanvas.height = H;
+  const rCtx = resultCanvas.getContext('2d');
+  rCtx.clearRect(0, 0, W, H);
+  rCtx.putImageData(imgData, 0, 0);
+  resultCanvas.style.display = 'block';
+  resultEmpty.style.display  = 'none';
+  downloadBtn.disabled = false;
+
+  setProgress(100);
+  const removed = mask.filter(v => v < 64).length;
+  const targetInfo = resolvedTargets.map(t=>`rgb(${t.color.r},${t.color.g},${t.color.b})[±${t.tolerance}]`).join(' + ');
+  setStatus(`✓ Done — ~${Math.round(removed/(W*H)*100)}% removed · targets: ${targetInfo}`, 'success');
+  loadingStep.textContent = '';
+  await sleep(600);
+  setProgress(0, false);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  DETECT BACKGROUND COLOR — dominant cluster from edge band
+// ═══════════════════════════════════════════════════════════════════════════
+function detectBgColor(data, W, H) {
+  const band = Math.max(3, Math.floor(Math.min(W, H) * 0.03));
+  const samples = [];
+  for (let x = 0; x < W; x++)
+    for (let b = 0; b < band; b++) { samples.push(getPx(data,x,b,W)); samples.push(getPx(data,x,H-1-b,W)); }
+  for (let y = band; y < H-band; y++)
+    for (let b = 0; b < band; b++) { samples.push(getPx(data,b,y,W)); samples.push(getPx(data,W-1-b,y,W)); }
+  return dominantCluster(samples, 22);
+}
+
+// Detect secondary color — most common color in image that differs from primary
+function detectSecondaryColor(data, W, H, primaryColor, minDist) {
+  const step = 4; // sample every 4th pixel for speed
+  const samples = [];
+  for (let i = 0; i < W * H; i += step) {
+    const p = getPxByIdx(data, i);
+    if (!primaryColor || dist(p, primaryColor) > minDist) {
+      samples.push(p);
+    }
+  }
+  return dominantCluster(samples, 25);
+}
+
+function getPx(data, x, y, W) { const i=(y*W+x)*4; return {r:data[i],g:data[i+1],b:data[i+2]}; }
+function getPxByIdx(data, i) { const p=i*4; return {r:data[p],g:data[p+1],b:data[p+2]}; }
+
+function dist(a, b) {
+  const dr=a.r-b.r, dg=a.g-b.g, db=a.b-b.b;
+  return Math.sqrt(0.299*dr*dr + 0.587*dg*dg + 0.114*db*db);
+}
+
+function dominantCluster(samples, tol) {
+  const cls = [];
+  for (const s of samples) {
+    let bi=-1, bd=Infinity;
+    for (let i=0; i<cls.length; i++) { const d=dist(s,cls[i].c); if(d<bd){bd=d;bi=i;} }
+    if (bi>=0 && bd<=tol) {
+      const c=cls[bi]; c.n++;
+      c.c.r=Math.round(c.c.r+(s.r-c.c.r)/c.n);
+      c.c.g=Math.round(c.c.g+(s.g-c.c.g)/c.n);
+      c.c.b=Math.round(c.c.b+(s.b-c.c.b)/c.n);
+    } else {
+      cls.push({c:{...s},n:1});
+    }
+  }
+  cls.sort((a,b)=>b.n-a.n);
+  return cls[0]?.c || {r:0,g:0,b:0};
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  GRADIENT MAP (Sobel)
+// ═══════════════════════════════════════════════════════════════════════════
+function buildGradientMap(data, W, H) {
+  const gray = new Float32Array(W*H);
+  for (let i=0; i<W*H; i++) { const p=i*4; gray[i]=0.299*data[p]+0.587*data[p+1]+0.114*data[p+2]; }
+  const grad = new Float32Array(W*H);
+  let maxG = 0;
+  for (let y=1; y<H-1; y++) {
+    for (let x=1; x<W-1; x++) {
+      const tl=gray[(y-1)*W+(x-1)],tc=gray[(y-1)*W+x],tr=gray[(y-1)*W+(x+1)];
+      const ml=gray[y*W+(x-1)],mr=gray[y*W+(x+1)];
+      const bl=gray[(y+1)*W+(x-1)],bc=gray[(y+1)*W+x],br=gray[(y+1)*W+(x+1)];
+      const gx=-tl-2*ml-bl+tr+2*mr+br, gy=-tl-2*tc-tr+bl+2*bc+br;
+      const g=Math.sqrt(gx*gx+gy*gy);
+      grad[y*W+x]=g; if(g>maxG) maxG=g;
+    }
+  }
+  if (maxG>0) for (let i=0;i<W*H;i++) grad[i]/=maxG;
+  return grad;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  PHASE 1: Border flood fill (edge-aware BFS from image borders)
+// ═══════════════════════════════════════════════════════════════════════════
+function borderFloodFill(data, W, H, bgColor, tolerance, gradMap, edgeProtLevel, mask) {
+  const edgeThr = (edgeProtLevel/80)*0.35;
+  const DX=[-1,0,1,-1,1,-1,0,1], DY=[-1,-1,-1,0,0,1,1,1];
+  const visited = new Uint8Array(W*H);
+  const queue   = [];
+
+  const tryAdd = (x,y) => {
+    if (x<0||x>=W||y<0||y>=H) return;
+    const idx=y*W+x;
+    if (visited[idx]) return;
+    visited[idx]=1;
+    const p=getPx(data,x,y,W), d=dist(p,bgColor), g=gradMap[idx];
+    if (g>edgeThr && d>tolerance*0.45) return;
+    if (d>tolerance) return;
+    mask[idx]=0; queue.push(idx);
+  };
+
+  for (let x=0;x<W;x++) { tryAdd(x,0); tryAdd(x,H-1); }
+  for (let y=1;y<H-1;y++) { tryAdd(0,y); tryAdd(W-1,y); }
+
+  let qi=0;
+  while (qi<queue.length) {
+    const idx=queue[qi++];
+    const cx=idx%W, cy=(idx-idx%W)/W;
+    for (let k=0;k<8;k++) tryAdd(cx+DX[k],cy+DY[k]);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  PHASE 2: Interior hole fill
+//  Finds "keep" pixels adjacent to "removed" pixels that match ANY target color.
+//  This handles enclosed holes (letter O, D, P, etc.) and interior background regions.
+// ═══════════════════════════════════════════════════════════════════════════
+function interiorHoleFill(data, W, H, targets, gradMap, edgeProtLevel, mask) {
+  const edgeThr = (edgeProtLevel/80)*0.30;
+  const DX=[-1,0,1,-1,1,-1,0,1], DY=[-1,-1,-1,0,0,1,1,1];
+  const visited2 = new Uint8Array(W*H);
+  const queue2   = [];
+
+  // Seed: keep-pixels adjacent to removed pixels that match a target
+  for (let y=1;y<H-1;y++) {
+    for (let x=1;x<W-1;x++) {
+      const idx=y*W+x;
+      if (mask[idx]===0) continue; // already removed
+
+      // Find best matching target
+      let bestTarget=null, bestDist=Infinity;
+      for (const t of targets) {
+        const d=dist(getPx(data,x,y,W),t.color);
+        if (d<bestDist && d<=t.tolerance*0.85) { bestDist=d; bestTarget=t; }
+      }
+      if (!bestTarget) continue;
+      if (gradMap[idx]>edgeThr) continue; // on a strong edge — skip
+
+      // Needs a removed neighbor
+      let hasRemovedNeighbor=false;
+      for (let k=0;k<8;k++) {
+        const nx=x+DX[k],ny=y+DY[k];
+        if (nx>=0&&nx<W&&ny>=0&&ny<H&&mask[ny*W+nx]===0){hasRemovedNeighbor=true;break;}
+      }
+      if (!hasRemovedNeighbor) continue;
+      if (visited2[idx]) continue;
+      visited2[idx]=1; mask[idx]=0; queue2.push({idx,tol:bestTarget.tolerance*0.85});
+    }
+  }
+
+  let qi=0;
+  while (qi<queue2.length) {
+    const {idx,tol}=queue2[qi++];
+    const cx=idx%W, cy=(idx-idx%W)/W;
+    for (let k=0;k<8;k++) {
+      const nx=cx+DX[k],ny=cy+DY[k];
+      if (nx<0||nx>=W||ny<0||ny>=H) continue;
+      const nidx=ny*W+nx;
+      if (visited2[nidx]) continue;
+      visited2[nidx]=1;
+      const p=getPx(data,nx,ny,W);
+      // Match ANY target
+      let matched=false;
+      for (const t of targets) {
+        const d=dist(p,t.color), g=gradMap[nidx];
+        if (d<=tol && !(g>edgeThr&&d>tol*0.5)) { matched=true; break; }
+      }
+      if (!matched) continue;
+      mask[nidx]=0; queue2.push({idx:nidx,tol});
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  PHASE 3: Sweep from removed — additional targeted passes
+//  Re-expands from every already-removed pixel outward for a given color.
+//  Used to mop up stragglers that phases 1+2 didn't reach.
+// ═══════════════════════════════════════════════════════════════════════════
+function sweepFromRemoved(data, W, H, bgColor, tolerance, gradMap, edgeProtLevel, mask) {
+  const edgeThr = (edgeProtLevel/80)*0.28;
+  const DX=[-1,0,1,-1,1,-1,0,1], DY=[-1,-1,-1,0,0,1,1,1];
+  const changed = [];
+
+  for (let y=1;y<H-1;y++) {
+    for (let x=1;x<W-1;x++) {
+      const idx=y*W+x;
+      if (mask[idx]!==255) continue; // already removed or softened — skip
+
+      const p=getPx(data,x,y,W);
+      const d=dist(p,bgColor);
+      const g=gradMap[idx];
+      if (d>tolerance || (g>edgeThr&&d>tolerance*0.4)) continue;
+
+      // Must be adjacent to removed
+      let adj=false;
+      for (let k=0;k<8;k++) {
+        const nx=x+DX[k],ny=y+DY[k];
+        if (nx>=0&&nx<W&&ny>=0&&ny<H&&mask[ny*W+nx]===0){adj=true;break;}
+      }
+      if (adj) changed.push(idx);
+    }
+  }
+
+  for (const idx of changed) mask[idx]=0;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  PHASE 4: Soft alpha matting
+// ═══════════════════════════════════════════════════════════════════════════
+function softAlphaMatte(data, W, H, bgColor, tolerance, mask) {
+  const DX=[-1,0,1,-1,1,-1,0,1], DY=[-1,-1,-1,0,0,1,1,1];
+  const softBand=tolerance*0.6;
+  for (let y=1;y<H-1;y++) {
+    for (let x=1;x<W-1;x++) {
+      const idx=y*W+x;
+      if (mask[idx]===0) continue;
+      const d=dist(getPx(data,x,y,W),bgColor);
+      if (d>tolerance+softBand) continue;
+      let bordersBg=false;
+      for (let k=0;k<8;k++) {
+        const nx=x+DX[k],ny=y+DY[k];
+        if (nx>=0&&nx<W&&ny>=0&&ny<H&&mask[ny*W+nx]===0){bordersBg=true;break;}
+      }
+      if (!bordersBg) continue;
+      const t=Math.max(0,Math.min(1,(d-tolerance*0.1)/(tolerance*0.9+softBand)));
+      const newAlpha=Math.round(t*t*(3-2*t)*255);
+      if (newAlpha<mask[idx]) mask[idx]=newAlpha;
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  PHASE 5: Morphological cleanup
+// ═══════════════════════════════════════════════════════════════════════════
+function morphCleanup(mask, W, H, passes) {
+  const DX=[-1,0,1,-1,1,-1,0,1], DY=[-1,-1,-1,0,0,1,1,1];
+  const temp=new Uint8Array(mask);
+  for (let pass=0;pass<passes;pass++) {
+    for (let y=1;y<H-1;y++) {
+      for (let x=1;x<W-1;x++) {
+        const idx=y*W+x;
+        if (mask[idx]===0) continue;
+        let bgN=0;
+        for (let k=0;k<8;k++) { if(mask[(y+DY[k])*W+(x+DX[k])]<128) bgN++; }
+        if (bgN>=6) temp[idx]=0;
+      }
+    }
+    mask.set(temp);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  PHASE 6: Feather (box blur)
+// ═══════════════════════════════════════════════════════════════════════════
+function blurMask(mask, W, H, radius) {
+  let src=new Float32Array(mask), dst=new Float32Array(W*H);
+  for (let pass=0;pass<radius;pass++) {
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+      let s=0,c=0;
+      for (let k=-2;k<=2;k++) { const nx=x+k; if(nx>=0&&nx<W){s+=src[y*W+nx];c++;} }
+      dst[y*W+x]=s/c;
+    }
+    [src,dst]=[dst,src];
+    for (let x=0;x<W;x++) for (let y=0;y<H;y++) {
+      let s=0,c=0;
+      for (let k=-2;k<=2;k++) { const ny=y+k; if(ny>=0&&ny<H){s+=src[ny*W+x];c++;} }
+      dst[y*W+x]=s/c;
+    }
+    [src,dst]=[dst,src];
+  }
+  for (let i=0;i<W*H;i++) mask[i]=Math.min(255,Math.max(0,Math.round(src[i])));
+}
+
+// ─── UI helpers ───────────────────────────────────────────────────────────
+function setStatus(msg, type) { statusBar.textContent=msg; statusBar.className='status-bar'+(type?' '+type:''); }
+function setProgress(pct, show=true) { progressWrap.classList.toggle('visible',show&&pct>0); progressFill.style.width=pct+'%'; }
+function setStep(msg) { loadingText.textContent='Processing…'; loadingStep.textContent=msg; }
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+})();
+</script>
+</body>
+</html>
